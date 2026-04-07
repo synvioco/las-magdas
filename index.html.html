@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Las Magdas — Registro de Venta</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      background: #0e0e0e;
+      color: #ffffff;
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+    header { text-align: center; margin-bottom: 28px; }
+    header h1 { font-size: 22px; font-weight: 700; color: #f5c842; letter-spacing: 2px; }
+    header p { font-size: 12px; color: #666; margin-top: 4px; letter-spacing: 1px; }
+    .codigo-venta {
+      background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 10px;
+      padding: 12px 16px; margin-bottom: 20px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .codigo-venta span:first-child { font-size: 12px; color: #666; }
+    .codigo-venta span:last-child { font-size: 13px; font-weight: 600; color: #f5c842; letter-spacing: 1px; }
+    .producto-card {
+      background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 12px;
+      padding: 16px; margin-bottom: 12px; position: relative;
+    }
+    .producto-card h3 { font-size: 13px; font-weight: 500; color: #f5c842; margin-bottom: 14px; letter-spacing: 1px; }
+    .btn-eliminar {
+      position: absolute; top: 14px; right: 14px;
+      background: none; border: none; color: #444; font-size: 18px; cursor: pointer; line-height: 1;
+    }
+    .btn-eliminar:hover { color: #e24b4a; }
+    label { display: block; font-size: 11px; color: #888; margin-bottom: 6px; letter-spacing: 0.5px; text-transform: uppercase; }
+    select, input[type="number"] {
+      width: 100%; background: #111; border: 0.5px solid #333; border-radius: 8px;
+      color: #fff; font-size: 15px; padding: 11px 12px; margin-bottom: 14px;
+      appearance: none; -webkit-appearance: none; outline: none;
+    }
+    select:focus, input:focus { border-color: #f5c842; }
+    select option { background: #1a1a1a; }
+    .fila-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn-agregar {
+      width: 100%; background: transparent; border: 1px dashed #333;
+      border-radius: 10px; color: #888; font-size: 14px; padding: 14px;
+      cursor: pointer; margin-bottom: 20px; transition: all 0.2s;
+    }
+    .btn-agregar:hover { border-color: #f5c842; color: #f5c842; }
+    .btn-enviar {
+      width: 100%; background: #f5c842; border: none; border-radius: 10px;
+      color: #0e0e0e; font-size: 16px; font-weight: 700; padding: 16px;
+      cursor: pointer; letter-spacing: 1px; transition: opacity 0.2s;
+    }
+    .btn-enviar:hover { opacity: 0.9; }
+    .btn-enviar:disabled { opacity: 0.4; cursor: not-allowed; }
+    .resumen {
+      background: #1a1500; border: 0.5px solid #f5c842; border-radius: 10px;
+      padding: 12px 16px; margin-bottom: 20px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .resumen span:first-child { font-size: 12px; color: #888; }
+    .resumen span:last-child { font-size: 20px; font-weight: 700; color: #f5c842; }
+    .toast {
+      display: none; position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%); background: #1a1a1a;
+      border: 0.5px solid #f5c842; border-radius: 10px;
+      padding: 14px 24px; font-size: 14px; color: #f5c842;
+      text-align: center; z-index: 999; min-width: 260px;
+    }
+    .toast.error { border-color: #e24b4a; color: #e24b4a; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>LAS MAGDAS</h1>
+    <p>REGISTRO DE VENTA</p>
+  </header>
+
+  <div class="codigo-venta">
+    <span>Código de venta</span>
+    <span id="codigoVenta">—</span>
+  </div>
+
+  <div id="productos"></div>
+
+  <button class="btn-agregar" onclick="agregarProducto()">+ Agregar otro producto</button>
+
+  <div class="resumen">
+    <span>Total de la venta</span>
+    <span id="totalVenta">$0</span>
+  </div>
+
+  <button class="btn-enviar" onclick="enviarVenta()" id="btnEnviar">REGISTRAR VENTA</button>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    var SCRIPT_URL = "https://script.google.com/macros/s/AKfycby6SopUNIXapC1Xq_Gwz_dnkQb6rbhUITpoCbzOCruiwazH7pVk4VjU2HS04E8xpL6QXw/exec";
+    var contadorProductos = 0;
+
+    var REQUIERE_EXTRA = ['MODO', 'Débito', 'Crédito en cuotas'];
+
+    function generarCodigo() {
+      var now = new Date();
+      var d   = String(now.getDate()).padStart(2,'0');
+      var m   = String(now.getMonth()+1).padStart(2,'0');
+      var h   = String(now.getHours()).padStart(2,'0');
+      var min = String(now.getMinutes()).padStart(2,'0');
+      return 'V-' + d + m + '-' + h + min;
+    }
+
+    function onChangePago(id) {
+      var pago = document.getElementById('pago-' + id).value;
+      var cuotasContainer  = document.getElementById('cuotas-container-' + id);
+      var tarjetaContainer = document.getElementById('tarjeta-container-' + id);
+
+      if (REQUIERE_EXTRA.indexOf(pago) !== -1) {
+        cuotasContainer.style.display  = 'block';
+        tarjetaContainer.style.display = 'block';
+      } else {
+        cuotasContainer.style.display  = 'none';
+        tarjetaContainer.style.display = 'none';
+        document.getElementById('cuotas-' + id).value  = '';
+        document.getElementById('tarjeta-' + id).value = '';
+      }
+    }
+
+    function agregarProducto() {
+      contadorProductos++;
+      var id = contadorProductos;
+      var div = document.createElement('div');
+      div.className = 'producto-card';
+      div.id = 'producto-' + id;
+      div.innerHTML =
+        '<h3>PRODUCTO ' + id + '</h3>' +
+        (id > 1 ? '<button class="btn-eliminar" onclick="eliminarProducto(' + id + ')">✕</button>' : '') +
+
+        '<label>Categoría</label>' +
+        '<select id="categoria-' + id + '" onchange="actualizarTotal()">' +
+          '<option value="">Seleccioná una categoría</option>' +
+          '<option>Accesorio</option>' +
+          '<option>Bolso/Cartera</option>' +
+          '<option>Campera de algodón</option>' +
+          '<option>Campera de jean</option>' +
+          '<option>Camisa</option>' +
+          '<option>Chaleco</option>' +
+          '<option>Musculosa</option>' +
+          '<option>Pantalón de algodón</option>' +
+          '<option>Pantalón de jean</option>' +
+          '<option>Pollera</option>' +
+          '<option>Remera</option>' +
+          '<option>Short de jean</option>' +
+          '<option>Suéter</option>' +
+          '<option>Vestido</option>' +
+          '<option>Zapatillas</option>' +
+        '</select>' +
+
+        '<div class="fila-dos">' +
+          '<div><label>Precio ($)</label><input type="number" id="precio-' + id + '" placeholder="0" min="0" oninput="actualizarTotal()"/></div>' +
+          '<div><label>Cantidad</label><input type="number" id="cantidad-' + id + '" placeholder="1" min="1" value="1" oninput="actualizarTotal()"/></div>' +
+        '</div>' +
+
+        '<label>Método de pago</label>' +
+        '<select id="pago-' + id + '" onchange="onChangePago(' + id + ')">' +
+          '<option value="">Seleccioná método</option>' +
+          '<option>Efectivo</option>' +
+          '<option>Transferencia</option>' +
+          '<option>MODO</option>' +
+          '<option>Débito</option>' +
+          '<option>Crédito en cuotas</option>' +
+        '</select>' +
+
+        '<div id="cuotas-container-' + id + '" style="display:none;">' +
+          '<label>Cantidad de cuotas</label>' +
+          '<select id="cuotas-' + id + '">' +
+            '<option value="">Seleccioná las cuotas</option>' +
+            '<option>1 cuota</option>' +
+            '<option>3 cuotas</option>' +
+            '<option>6 cuotas</option>' +
+            '<option>Plan Z Naranja</option>' +
+          '</select>' +
+        '</div>' +
+
+        '<div id="tarjeta-container-' + id + '" style="display:none;">' +
+          '<label>Tipo de tarjeta</label>' +
+          '<select id="tarjeta-' + id + '">' +
+            '<option value="">Seleccioná la tarjeta</option>' +
+            '<option>Visa</option>' +
+            '<option>Mastercard</option>' +
+            '<option>American Express</option>' +
+            '<option>Otra</option>' +
+          '</select>' +
+        '</div>';
+
+      document.getElementById('productos').appendChild(div);
+    }
+
+    function eliminarProducto(id) {
+      var el = document.getElementById('producto-' + id);
+      if (el) el.remove();
+      actualizarTotal();
+    }
+
+    function actualizarTotal() {
+      var total = 0;
+      document.querySelectorAll('.producto-card').forEach(function(card) {
+        var id       = card.id.split('-')[1];
+        var precio   = parseFloat(document.getElementById('precio-' + id).value) || 0;
+        var cantidad = parseInt(document.getElementById('cantidad-' + id).value) || 1;
+        total += precio * cantidad;
+      });
+      document.getElementById('totalVenta').textContent = '$' + total.toLocaleString('es-AR');
+    }
+
+    function mostrarToast(msg, esError) {
+      var t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = 'toast' + (esError ? ' error' : '');
+      t.style.display = 'block';
+      setTimeout(function() { t.style.display = 'none'; }, 3500);
+    }
+
+    function enviarVenta() {
+      var cards    = document.querySelectorAll('.producto-card');
+      var productos = [];
+      var valido   = true;
+
+      cards.forEach(function(card) {
+        var id       = card.id.split('-')[1];
+        var categoria = document.getElementById('categoria-' + id).value;
+        var precio   = document.getElementById('precio-' + id).value;
+        var cantidad = document.getElementById('cantidad-' + id).value;
+        var pago     = document.getElementById('pago-' + id).value;
+        var cuotas   = document.getElementById('cuotas-' + id).value;
+        var tarjeta  = document.getElementById('tarjeta-' + id).value;
+
+        if (!categoria || !precio || !pago) { valido = false; return; }
+        if (REQUIERE_EXTRA.indexOf(pago) !== -1 && (!cuotas || !tarjeta)) { valido = false; return; }
+
+        var metodoPagoFinal = pago;
+        if (cuotas)  metodoPagoFinal += ' — ' + cuotas;
+        if (tarjeta) metodoPagoFinal += ' — ' + tarjeta;
+
+        productos.push({
+          categoria:  categoria,
+          precio:     precio,
+          cantidad:   cantidad,
+          metodoPago: metodoPagoFinal,
+        });
+      });
+
+      if (!valido) { mostrarToast('Completá todos los campos antes de enviar.', true); return; }
+      if (productos.length === 0) { mostrarToast('Agregá al menos un producto.', true); return; }
+
+      var btn = document.getElementById('btnEnviar');
+      btn.disabled = true;
+      btn.textContent = 'ENVIANDO...';
+
+      var payload = {
+        codigoVenta: document.getElementById('codigoVenta').textContent,
+        fechaHora:   new Date().toLocaleString('es-AR'),
+        productos:   productos
+      };
+
+      fetch(SCRIPT_URL, {
+        method:  'POST',
+        mode:    'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(payload)
+      }).then(function() {
+        mostrarToast('✓ Venta registrada correctamente');
+        setTimeout(function() {
+          document.getElementById('productos').innerHTML = '';
+          contadorProductos = 0;
+          document.getElementById('codigoVenta').textContent = generarCodigo();
+          document.getElementById('totalVenta').textContent = '$0';
+          agregarProducto();
+          btn.disabled = false;
+          btn.textContent = 'REGISTRAR VENTA';
+        }, 2000);
+      }).catch(function() {
+        mostrarToast('Error al enviar. Intentá de nuevo.', true);
+        btn.disabled = false;
+        btn.textContent = 'REGISTRAR VENTA';
+      });
+    }
+
+    document.getElementById('codigoVenta').textContent = generarCodigo();
+    agregarProducto();
+  </script>
+</body>
+</html>
